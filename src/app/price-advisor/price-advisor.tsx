@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChartNoAxesCombined, CircleAlert, Clock3, MapPin, Package, RefreshCw, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowLeft, ChartNoAxesCombined, CircleAlert, Clock3, MapPin, RefreshCw, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 
 type PriceStatistics = {
   average: number;
@@ -194,17 +194,7 @@ export function PriceAdvisor({ initialDistrict, initialState }: { initialDistric
     }
   }
 
-  const chartRows = useMemo(() => {
-    if (!analysis?.statistics) return [];
-    return [
-      { label: "Lowest listing", value: analysis.statistics.min, tone: "min" },
-      { label: "Marketplace median", value: analysis.statistics.median, tone: "median" },
-      { label: "Marketplace average", value: analysis.statistics.average, tone: "average" },
-      { label: "Highest listing", value: analysis.statistics.max, tone: "max" },
-      { label: "Your proposed price", value: analysis.input.proposedPricePerKg, tone: "proposed" },
-    ];
-  }, [analysis]);
-  const chartMax = Math.max(1, ...chartRows.map((row) => row.value));
+
 
   return (
     <main className="management-page price-advisor-page">
@@ -242,66 +232,9 @@ export function PriceAdvisor({ initialDistrict, initialState }: { initialDistric
 
       {analysis && (
         <section className="price-advisor-results" aria-live="polite">
-          <div className="price-results-heading"><div><p className="eyebrow">ANALYSIS RESULT</p><h2>{analysis.input.crop} price overview</h2><p>Compared in {analysis.scopeLabel ?? `${analysis.input.district}, ${analysis.input.state}`} · {analysis.count} comparable listing{analysis.count === 1 ? "" : "s"}</p></div><span className={analysis.sufficient ? "price-data-badge sufficient" : "price-data-badge insufficient"}>{analysis.sufficient ? "Marketplace data available" : "Insufficient marketplace data"}</span></div>
 
-          <div className="price-overview-grid">
-            <PriceStat label="Your proposed price" value={formatPrice(analysis.input.proposedPricePerKg)} note="Per kg" tone="proposed"/>
-            <PriceStat label="FarmLink median" value={formatPrice(analysis.statistics?.median)} note={analysis.statistics ? `${analysis.count} active listings` : "No FarmLink listings"} tone="median"/>
-            <PriceStat label="FarmLink average" value={formatPrice(analysis.statistics?.average)} note={analysis.statistics ? "Active listing prices" : "Not available"} tone="average"/>
-            <PriceStat label="FarmLink competitive" value={formatPrice(analysis.recommendations?.competitive)} note={analysis.recommendations ? "80% median · 20% average" : "Needs more data"} tone="suggested"/>
-          </div>
 
-          {analysis.externalMandi && <ExternalMandiPanel data={analysis.externalMandi} proposedPrice={analysis.input.proposedPricePerKg}/>}
-
-          {!analysis.statistics && (
-            <div className="management-card price-insufficient-panel">
-              <div className="price-empty-icon"><Package size={22}/></div>
-              <div><h3>There aren&apos;t comparable active listings yet</h3><p>We searched for {analysis.input.crop} with available stock in {analysis.input.state}. No usable marketplace prices were found, so FarmLink will not guess a price.</p><p>Once at least {analysis.minimumComparableListings} comparable active listings exist, the advisor can calculate a reliable indicative benchmark.</p></div>
-            </div>
-          )}
-
-          {analysis.statistics && <>
-            {!analysis.sufficient && <div className="price-warning"><CircleAlert size={17}/><div><strong>Small sample — recommendations withheld</strong><p>Only {analysis.count} comparable listing{analysis.count === 1 ? "" : "s"} matched. At least {analysis.minimumComparableListings} are required before FarmLink classifies your price or suggests a benchmark.</p></div></div>}
-            {analysis.sufficient && <div className={analysis.classification === "Competitive" ? "price-classification competitive" : analysis.classification === "Below Market" ? "price-classification below" : "price-classification above"}>
-              {analysis.classification === "Below Market" ? <TrendingDown size={20}/> : analysis.classification === "Above Market" ? <TrendingUp size={20}/> : <Sparkles size={20}/>}
-              <div><strong>{analysis.classification}</strong><p>Your proposed price is {Math.abs(analysis.priceDifferencePct ?? 0).toFixed(1)}% {((analysis.priceDifferencePct ?? 0) > 0) ? "above" : ((analysis.priceDifferencePct ?? 0) < 0) ? "below" : "at"} the marketplace median.</p></div>
-              <span>{(analysis.priceDifferencePct ?? 0) > 0 ? "+" : ""}{analysis.priceDifferencePct?.toFixed(1)}%</span>
-            </div>}
-
-            <div className="management-card price-comparison-card">
-              <div className="card-heading"><div><h2>Price comparison</h2><p>Actual listing statistics compared with your proposed price (₹/kg).</p></div></div>
-              <div className="price-comparison-bars">{chartRows.map((row) => <div className="price-comparison-row" key={row.label}><span>{row.label}</span><div className="price-bar-track"><i className={`price-bar-fill ${row.tone}`} style={{ width: `${Math.max(1.5, row.value / chartMax * 100)}%` }}/></div><strong>{formatPrice(row.value)}</strong></div>)}</div>
-              <div className="price-distribution"><div className="price-subheading"><strong>Price distribution</strong><span>{analysis.statistics.count} listings</span></div><div className="price-distribution-grid">{analysis.statistics.distribution.map((bin) => <div key={bin.label}><span>{bin.label}</span><div><i style={{ height: `${Math.max(4, bin.count / analysis.statistics!.count * 100)}%` }}/></div><strong>{bin.count}</strong></div>)}</div></div>
-            </div>
-
-            {analysis.sufficient && analysis.recommendations && <div className="management-card price-recommendations">
-              <div className="card-heading"><div><h2>Price suggestions</h2><p>All three use the observed marketplace median as their base.</p></div><span className="price-data-badge sufficient">Indicative</span></div>
-              <div className="price-suggestion-grid">
-                <Suggestion label="Competitive price" value={analysis.recommendations.competitive} note="At the marketplace median" tone="competitive"/>
-                <Suggestion label="Premium price" value={analysis.recommendations.premium} note={`${analysis.recommendations.premiumUpliftPct}% above the median`} tone="premium"/>
-                <Suggestion label="Quick-sale price" value={analysis.recommendations.quickSale} note={`${analysis.recommendations.quickSaleDiscountPct}% below the median`} tone="quick"/>
-              </div>
-            </div>}
-
-            <div className="price-context-grid">
-              <div className="management-card price-context-card"><span className="price-context-icon"><MapPin size={17}/></span><div><small>COMPARISON SCOPE</small><strong>{analysis.scopeLabel}</strong><p>{analysis.matchDescription}</p></div></div>
-              <div className="management-card price-context-card"><span className="price-context-icon"><Package size={17}/></span><div><small>VISIBLE LOCAL SUPPLY</small><strong>{analysis.supply?.level === "high" ? "High" : analysis.supply?.level === "moderate" ? "Moderate" : "Low / limited evidence"}</strong><p>{analysis.supply?.comparableListings ?? analysis.count} comparable listings · {analysis.supply?.totalAvailableKg.toLocaleString("en-IN")} kg available{analysis.supply?.farmerLotSharePct !== null && analysis.supply?.farmerLotSharePct !== undefined ? ` · your lot is ${analysis.supply.farmerLotSharePct}% of visible stock` : ""}</p></div></div>
-            </div>
-
-            <section className="management-card price-explanation">
-              <div className="price-explanation-title"><span><Sparkles size={18}/></span><div><p className="eyebrow">FARMLINK PRICE INSIGHT</p><h2>What the marketplace data tells you</h2></div></div>
-              <p>{analysis.explanation}</p>
-              <small>This explanation is generated deterministically from the verified Supabase listing results and calculated statistics. No AI model can add or invent market figures.</small>
-            </section>
-          </>}
-
-          <section className="management-card price-history-card">
-            <div className="card-heading"><div><h2>30-day historical price trend</h2><p>Average and median prices from actual listing creation dates.</p></div><span className="price-history-label"><Clock3 size={13}/> Last 30 days</span></div>
-            {analysis.history.sufficient ? <>
-              {analysis.history.movementPct !== null && <p className="price-history-movement">Average listing price movement: <strong className={analysis.history.movementPct > 0 ? "up" : analysis.history.movementPct < 0 ? "down" : ""}>{analysis.history.movementPct > 0 ? "+" : ""}{analysis.history.movementPct.toFixed(1)}%</strong> across populated periods.</p>}
-              <TrendChart points={analysis.history.points}/>
-            </> : <div className="price-history-empty">Not enough real listing history for a 30-day trend yet. FarmLink needs at least 5 active listing records across 2 time periods; no historical values are generated.</div>}
-          </section>
+          {analysis.externalMandi && <ExternalMandiPanel data={analysis.externalMandi}/>}
 
           <p className="price-advisor-disclaimer">{analysis.benchmarkNote} Suggestions are indicative decision support, not guaranteed market prices. Check freshness, grade, packaging, transport and your own costs before setting a final selling price. Analysis time: {new Date(analysis.analyzedAt).toLocaleString("en-IN")}.</p>
         </section>
@@ -310,24 +243,12 @@ export function PriceAdvisor({ initialDistrict, initialState }: { initialDistric
   );
 }
 
-function PriceStat({ label, value, note, tone }: { label: string; value: string; note: string; tone: string }) {
-  return <article className={`price-stat-card ${tone}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>;
-}
-
 function Suggestion({ label, value, note, tone }: { label: string; value: number; note: string; tone: string }) {
   return <article className={`price-suggestion ${tone}`}><span>{label}</span><strong>{formatPrice(value)}<small> / kg</small></strong><p>{note}</p></article>;
 }
 
-function ExternalMandiPanel({ data, proposedPrice }: { data: ExternalMandiAnalysis; proposedPrice: number }) {
+function ExternalMandiPanel({ data }: { data: ExternalMandiAnalysis }) {
   const stats = data.statistics;
-  const rows = stats ? [
-    { label: "Lowest market modal", value: stats.modalMin, tone: "min" },
-    { label: "External mandi median", value: stats.median, tone: "median" },
-    { label: "External mandi average", value: stats.average, tone: "average" },
-    { label: "Highest market modal", value: stats.modalMax, tone: "max" },
-    { label: "Your proposed price", value: proposedPrice, tone: "proposed" },
-  ] : [];
-  const maxValue = Math.max(1, ...rows.map((row) => row.value));
   return (
     <section className="management-card external-mandi-card">
       <div className="external-mandi-heading">
@@ -354,13 +275,6 @@ function ExternalMandiPanel({ data, proposedPrice }: { data: ExternalMandiAnalys
           {data.latestAgeDays !== null && data.latestAgeDays !== undefined && <span>{data.latestAgeDays === 0 ? "Reported today" : data.latestAgeDays === 1 ? "Reported yesterday" : `Reported ${data.latestAgeDays} days ago`}</span>}
         </div>
         {!data.fresh && <div className="external-mandi-note"><CircleAlert size={13}/>This dataset snapshot is older than seven days. It is displayed as historical context only; FarmLink will not use it to classify or recommend a current selling price.</div>}
-        <div className="price-overview-grid external-mandi-stats">
-          <PriceStat label="AGMARKNET median modal" value={formatPrice(stats.median)} note="₹ / kg · primary benchmark" tone="median"/>
-          <PriceStat label="Average modal price" value={formatPrice(stats.average)} note="₹ / kg across reporting mandis" tone="average"/>
-          <PriceStat label="Market reported minimum" value={formatPrice(stats.min)} note="Lowest min-price report · ₹ / kg" tone="proposed"/>
-          <PriceStat label="Market reported maximum" value={formatPrice(stats.max)} note="Highest max-price report · ₹ / kg" tone="suggested"/>
-        </div>
-
         {data.sufficient && data.recommendations && <div className="external-mandi-recommendations">
           <div className={data.classification === "Competitive" ? "price-classification competitive" : data.classification === "Below Market" ? "price-classification below" : "price-classification above"}>
             {data.classification === "Below Market" ? <TrendingDown size={20}/> : data.classification === "Above Market" ? <TrendingUp size={20}/> : <Sparkles size={20}/>}
@@ -374,11 +288,6 @@ function ExternalMandiPanel({ data, proposedPrice }: { data: ExternalMandiAnalys
           </div>
         </div>}
         {!data.sufficient && <div className="price-warning"><CircleAlert size={17}/><div><strong>{data.fresh === false ? "Mandi data is too old for a current-price recommendation" : "Not enough mandi reports for a recommendation"}</strong><p>{data.fresh === false ? `The latest report is ${data.latestReportDate ?? "undated"}; current-price recommendations are withheld.` : `${data.count} market report(s) found; at least ${data.minimumComparableReports} are required. Individual reports are displayed, but no external benchmark classification is issued.`}</p></div></div>}
-
-        <div className="external-mandi-chart">
-          <div className="price-subheading"><strong>External market comparison (₹ / kg)</strong><span>Modal price is the representative reported price</span></div>
-          <div className="price-comparison-bars">{rows.map((row) => <div className="price-comparison-row" key={row.label}><span>{row.label}</span><div className="price-bar-track"><i className={`price-bar-fill ${row.tone}`} style={{ width: `${Math.max(1.5, row.value / maxValue * 100)}%` }}/></div><strong>{formatPrice(row.value)}</strong></div>)}</div>
-        </div>
 
         <div className="external-mandi-table-wrap">
           <div className="price-subheading"><strong>Actual mandi reports</strong><span>Original market rows · {data.latestReportDate}</span></div>
