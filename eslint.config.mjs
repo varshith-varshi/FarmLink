@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "ai-service/.venv/**",
+    "ai-service/**/__pycache__/**",
   ]),
 ]);
 

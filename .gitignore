@@ -30,8 +30,18 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files (keep secrets local, but track safe templates)
 .env*
+!.env.example
+!**/.env.example
+
+# Python AI service
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/venv/
+**/.model-cache/
+
 
 # vercel
 .vercel
