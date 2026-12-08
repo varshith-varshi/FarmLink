@@ -55,7 +55,7 @@ export function FarmerQuotations() {
       const body = await response.json() as { quotation?: Quotation; error?: string; notificationError?: string };
       if (!response.ok) throw new Error(body.error ?? "Unable to update quotation.");
       if (body.quotation) setQuotations((items) => items.map((item) => item.id === id ? { ...item, ...body.quotation } : item));
-      setMessage(body.notificationError ? `Quotation ${status}; buyer notification could not be sent: ${body.notificationError}` : `Quotation ${status}. The buyer has been notified.`);
+      setMessage(`Quotation ${status}.`);
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : "Unable to update quotation.");
     } finally {
@@ -70,7 +70,7 @@ export function FarmerQuotations() {
     {loading ? <div className="empty-management">Loading incoming quotations…</div> : quotations.length === 0 ? <div className="management-card empty-management"><h2>No quotations yet</h2><p>Buyer requests for your active listings will appear here.</p></div> : <section className="quotation-list">{quotations.map((quotation) => {
       const buyerName = quotation.buyer?.business_name || quotation.buyer?.full_name || "Buyer";
       const crop = quotation.listing?.crop || "Produce listing";
-      const pending = ["sent", "negotiating"].includes(quotation.status);
+      const pending = quotation.status === "pending";
       return <article className="management-card quotation-card" key={quotation.id}>
         <div className="quotation-card-head"><div><p className="eyebrow">{crop}{quotation.listing?.variety ? ` · ${quotation.listing.variety}` : ""}</p><h2>{buyerName}</h2><span className={`status-badge ${quotation.status}`}>{quotation.status}</span></div><time dateTime={quotation.created_at}>{new Date(quotation.created_at).toLocaleDateString("en-IN")}</time></div>
         <div className="quotation-facts"><div><small>REQUESTED</small><b>{quotation.quantity} {quotation.listing?.unit ?? "unit"}</b></div><div><small>OFFERED PRICE</small><b>₹{Number(quotation.unit_price).toLocaleString("en-IN")}</b></div><div><small>MESSAGE</small><b>{quotation.notes || "No message included"}</b></div></div>

@@ -10,35 +10,40 @@ export async function PATCH(request: Request, context: Context) {
   try {
     const current = await getApiUser(["farmer"]);
     if (!current) return jsonError("Farmer authentication required.", 401);
+
     const body = await request.json() as { status?: string };
-    if (!body.status || !allowedStatuses.includes(body.status as (typeof allowedStatuses)[number])) return jsonError("Status must be accepted or rejected.");
+    if (!body.status || !allowedStatuses.includes(body.status as (typeof allowedStatuses)[number])) {
+      return jsonError("Status must be accepted or rejected.");
+    }
+
     const { id } = await context.params;
     const supabase = await createClient();
-    const { data: quotation, error: updateError } = await supabase
+    const { data, error } = await supabase
       .from("quotations")
-      .update({ status: body.status })
+      .update({ status: body.status, updated_at: new Date().toISOString() })
       .eq("id", id)
       .eq("farmer_id", current.user.id)
-      .in("status", ["sent", "negotiating"])
-      .select("id,quantity,unit_price,status,notes,created_at,buyer_id,buyer:profiles!buyer_id(full_name,business_name),listing:produce_listings!listing_id(crop,variety,unit)")
+      .eq("status", "pending")
+      .select("id,quantity_kg,price_per_kg,message,status,created_at,listing:produce_listings!quotations_listing_id_fkey(crop_name,variety)")
       .maybeSingle();
-    if (updateError) return jsonError(updateError.message, 400);
-    if (!quotation) return jsonError("Quotation was not found or has already been decided.", 409);
 
-    const { data: existingOrder, error: orderError } = await supabase.from("orders").select("id").eq("quotation_id", quotation.id).eq("farmer_id", current.user.id).maybeSingle();
-    if (orderError) return jsonError(orderError.message, 500);
+    if (error) return jsonError(error.message, 400);
+    if (!data) return jsonError("Quotation was not found or has already been decided.", 409);
 
-    const listing = Array.isArray(quotation.listing) ? quotation.listing[0] : quotation.listing;
-    const { error: notificationError } = await supabase.from("notifications").upsert({
-      user_id: quotation.buyer_id,
-      quotation_id: quotation.id,
-      title: `Quotation ${body.status}`,
-      body: `Your quotation for ${listing?.crop ?? "produce"} was ${body.status} by the farmer.`,
-    }, { onConflict: "quotation_id,title", ignoreDuplicates: true });
-    const quotationForClient = { ...quotation, listing };
-    delete quotationForClient.buyer_id;
-    const safeQuotation = { ...quotationForClient, order_exists: Boolean(existingOrder) };
-    return NextResponse.json({ quotation: safeQuotation, notificationError: notificationError?.message });
+    const listing = Array.isArray(data.listing) ? data.listing[0] ?? null : data.listing;
+    return NextResponse.json({
+      quotation: {
+        id: data.id,
+        quantity: Number(data.quantity_kg),
+        unit: "kg",
+        unit_price: Number(data.price_per_kg),
+        notes: data.message,
+        status: data.status,
+        created_at: data.created_at,
+        listing: listing ? { crop: listing.crop_name, variety: listing.variety, unit: "kg" } : null,
+        order_exists: false,
+      },
+    });
   } catch (error) {
     return jsonError(error instanceof Error ? error.message : "Unable to update quotation.", 500);
   }

@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 
 type IconName = "grid" | "leaf" | "box" | "users" | "truck" | "bell" | "settings" | "search" | "plus" | "arrow" | "chevron" | "check" | "map" | "file";
 type DashboardData = {
-  profile?: { full_name?: string; business_name?: string; role?: string } | null;
+  profile?: { full_name?: string; business_name?: string | null; role?: string; location?: string } | null;
   listings: Array<{ id: string; crop: string; variety: string | null; quality_grade?: string | null; location: string; quantity: number; unit: string; price_per_unit: number; status: string; updated_at: string; created_at?: string }>;
   metrics: { activeListings?: number; availableQuantity?: number; incomingEnquiries?: number; pendingOrders?: number; openRequirements?: number; pendingQuotations?: number; activeOrders?: number };
   activities: Array<{ type: string; title: string; body: string; created_at: string }>;
@@ -32,7 +32,7 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 
 export default function Home() {
   const [active, setActive] = useState("Overview"); const [query, setQuery] = useState(""); const [toast, setToast] = useState("");
-  const [profile, setProfile] = useState<{ full_name?: string; business_name?: string; role?: string } | null>(null);
+  const [profile, setProfile] = useState<{ full_name?: string; business_name?: string | null; role?: string; location?: string } | null>(null);
   const [workspaceState, setWorkspaceState] = useState<"loading" | "ready" | "signed_out" | "missing_profile" | "error">("loading");
   const [workspaceMessage, setWorkspaceMessage] = useState("");
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
@@ -77,7 +77,7 @@ export default function Home() {
 
         const { data: nextProfile, error: profileError } = await supabase
           .from("profiles")
-          .select("full_name,business_name,role")
+          .select("full_name,role,city,district,state")
           .eq("id", user.id)
           .maybeSingle();
         if (profileError) throw profileError;
@@ -87,7 +87,31 @@ export default function Home() {
           return;
         }
 
-        setProfile(nextProfile);
+        let businessName: string | null = null;
+        if (nextProfile.role === "buyer") {
+          const { data: buyerProfile, error: buyerProfileError } = await supabase
+            .from("buyer_profiles")
+            .select("business_name")
+            .eq("user_id", user.id)
+            .maybeSingle();
+          if (buyerProfileError) console.warn("Buyer business profile unavailable", buyerProfileError.message);
+          businessName = buyerProfile?.business_name ?? null;
+        } else if (nextProfile.role === "farmer") {
+          const { data: farmerProfile, error: farmerProfileError } = await supabase
+            .from("farmer_profiles")
+            .select("farm_name")
+            .eq("user_id", user.id)
+            .maybeSingle();
+          if (farmerProfileError) console.warn("Farmer farm profile unavailable", farmerProfileError.message);
+          businessName = farmerProfile?.farm_name ?? null;
+        }
+        const workspaceProfile = {
+          ...nextProfile,
+          business_name: businessName,
+          location: [nextProfile.city, nextProfile.district, nextProfile.state].filter(Boolean).join(", "),
+        };
+        if (!mounted) return;
+        setProfile(workspaceProfile);
         setWorkspaceState("ready");
         const endpoint = nextProfile.role === "buyer"
           ? "/api/buyer/dashboard"

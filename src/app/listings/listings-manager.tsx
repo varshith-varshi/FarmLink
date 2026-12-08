@@ -5,7 +5,7 @@ import { AiAssist } from "./ai-assist";
 
 type Listing = { id: string; crop: string; variety: string | null; quality_grade: string | null; quantity: number; unit: string; price_per_unit: number; location: string; available_from: string | null; available_until: string | null; status: "draft" | "active" | "paused" | "sold" };
 type FormState = { crop: string; variety: string; quality_grade: string; quantity: number; unit: string; price_per_unit: number; location: string; available_from: string; available_until: string; status: Listing["status"] };
-const emptyForm: FormState = { crop: "", variety: "", quality_grade: "", quantity: 0, unit: "MT", price_per_unit: 0, location: "", available_from: "", available_until: "", status: "draft" };
+const emptyForm: FormState = { crop: "", variety: "", quality_grade: "", quantity: 0, unit: "kg", price_per_unit: 0, location: "", available_from: "", available_until: "", status: "draft" };
 
 export function ListingsManager({ farmerName }: { farmerName: string }) {
   const [listings, setListings] = useState<Listing[]>([]); const [form, setForm] = useState<FormState>(emptyForm); const [editingId, setEditingId] = useState<string | null>(null); const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [message, setMessage] = useState(""); const [error, setError] = useState("");
