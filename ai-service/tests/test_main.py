@@ -6,42 +6,11 @@ from main import (
     Observation,
     RecommendationRequest,
     forecast_demand,
-    parse_listing_text,
     rank_listings,
-    resolve_transcription_language,
-    transcript_script_matches_language,
 )
 
 
 class FarmLinkAiTests(unittest.TestCase):
-    def test_auto_language_selection_leaves_detection_enabled(self):
-        self.assertIsNone(resolve_transcription_language("auto"))
-
-    def test_supported_language_can_be_forced(self):
-        self.assertEqual(resolve_transcription_language("kn"), "kn")
-        self.assertEqual(resolve_transcription_language("hi"), "hi")
-        self.assertEqual(resolve_transcription_language("te"), "te")
-        self.assertEqual(resolve_transcription_language("en"), "en")
-
-    def test_unsupported_language_is_rejected(self):
-        from fastapi import HTTPException
-        with self.assertRaises(HTTPException):
-            resolve_transcription_language("xx")
-
-    def test_transcript_script_mismatch_is_detected(self):
-        self.assertFalse(transcript_script_matches_language("यह हिंदी है", "te"))
-        self.assertFalse(transcript_script_matches_language("ఇది తెలుగు", "hi"))
-        self.assertTrue(transcript_script_matches_language("ఇది తెలుగు", "te"))
-        self.assertTrue(transcript_script_matches_language("ಇದು ಕನ್ನಡ", "kn"))
-
-    def test_voice_parser_extracts_listing_fields(self):
-        parsed = parse_listing_text("I have 100 kilograms of mangoes in Mysore at ₹30 per kg")
-        self.assertEqual(parsed["crop"], "mango")
-        self.assertEqual(parsed["quantity"], 100.0)
-        self.assertEqual(parsed["unit"], "kg")
-        self.assertEqual(parsed["price_per_unit"], 30.0)
-        self.assertEqual(parsed["location"], "Mysore")
-
     def test_recommender_ranks_best_match_first(self):
         payload = RecommendationRequest(
             crop="mango",

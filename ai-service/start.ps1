@@ -9,7 +9,7 @@ if (!(Test-Path ".venv/Scripts/python.exe")) {
     }
 }
 $python = Join-Path $PSScriptRoot ".venv/Scripts/python.exe"
-& $python -c "import fastapi, faster_whisper, sklearn" 2>$null
+& $python -c "import fastapi, sklearn" 2>$null
 if ($LASTEXITCODE -ne 0) {
     & $python -m pip install -r requirements.txt
     if ($LASTEXITCODE -ne 0) { throw "Unable to install FarmLink AI dependencies." }

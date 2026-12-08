@@ -10,7 +10,7 @@ FarmLink is an agricultural B2B marketplace connecting farmers and Farmer Produc
 - Buyer quotation requests and farmer accept/reject decisions.
 - Buyer confirmation of accepted quotations with a delivery location.
 - Buyer/farmer notifications and order summaries.
-- AI-assisted listing creation from speech using Whisper, with automatic extraction of crop, quantity, unit, price and location.
+- Local Llama-powered FarmLink AI chat assistant for farmer questions and reviewable produce-listing drafts.
 - Image-based crop suggestions using a CLIP zero-shot image classifier.
 - Crop-specific, quantity-unit-specific demand forecasting using a scikit-learn RandomForestRegressor when enough monthly quotation history is available.
 - Supabase PostgreSQL persistence and row-level security.
@@ -24,7 +24,7 @@ FarmLink uses a private FastAPI service in ai-service/.
 | AI recommendations | Explainable multi-factor ranking of active listings |
 | Machine-learning model | Random Forest regression trained on monthly quotation-volume history for one crop and unit |
 | Crop recognition | CLIP zero-shot image classification (optional vision dependencies) |
-| Voice transcription | faster-whisper multilingual transcription (Kannada, Hindi, Telugu, English and other Whisper languages) |
+| Farmer AI assistant | Local Ollama model (Llama 3.2 3B) for farming Q&A and structured listing drafts |
 | Demand forecasting | Three-month forecast; transparent moving-average baseline when data is insufficient |
 
 The forecasting API uses a farmer's accepted and pending quotation quantities as a demand-intent proxy. It is not a forecast of completed sales. The crop model suggests crop identity only; it does not certify quality, grade or safety. AI outputs must be reviewed before use.
@@ -50,15 +50,16 @@ To enable image recognition, install the optional vision dependencies inside the
 - Linux: .venv/bin/python -m pip install -r requirements-vision.txt
 - Windows PowerShell: .\.venv\Scripts\python.exe -m pip install -r requirements-vision.txt
 
-The first crop-recognition request downloads CLIP weights. The first voice-transcription request downloads the Whisper base model. Keep the AI service on a private interface or private network; do not expose it directly to the public internet.
+The local assistant requires Ollama running at 127.0.0.1:11434 with the llama3.2:3b model available (`ollama pull llama3.2:3b` when it is not already installed). It uses the local model and does not require a paid AI API key. The first response may be slower while the model loads. Keep the FastAPI service on a private interface or private network; do not expose it directly to the public internet.
 
 ### AI endpoints
 
 - GET /health
 - POST /recommendations
 - POST /forecast
-- POST /transcribe (multipart field: audio)
 - POST /recognize-crop (multipart field: image)
+
+The farmer chat assistant is provided separately by the local Ollama model through `/api/ai/assistant` in Next.js.
 
 ## Run the Next.js application
 
