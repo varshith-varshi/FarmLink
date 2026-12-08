@@ -26,7 +26,6 @@ type ExternalMandiAnalysis = {
   retrievedAt: string | null;
   latestAgeDays?: number | null;
   fresh?: boolean;
-  notConfigured?: boolean;
   sourceName: string;
   sourceUrl: string;
   mirrorName?: string;
@@ -338,28 +337,21 @@ function ExternalMandiPanel({ data, proposedPrice }: { data: ExternalMandiAnalys
           <p>Government-reported AGMARKNET wholesale prices, retrieved through a clearly identified daily mirror and kept separate from FarmLink asking prices.</p>
         </div>
         <span className={data.sufficient ? "price-data-badge sufficient" : "price-data-badge insufficient"}>
-          {data.sufficient ? "Current external benchmark" : data.notConfigured ? "Setup required" : data.fresh === false ? "Historical data only" : data.available ? "Small external sample" : "External data unavailable"}
+          {data.sufficient ? "Current external benchmark" : data.fresh === false ? "Historical data only" : data.available ? "Small external sample" : "External data unavailable"}
         </span>
       </div>
 
       {!stats ? (
         <div className="price-history-empty">
-          <strong>{data.notConfigured ? "Connect the official government price dataset" : "No external mandi price summary available"}</strong>
+          <strong>No external mandi price summary available</strong>
           <p>{data.explanation}</p>
-          {data.notConfigured && <div className="external-mandi-setup">
-            <ol>
-              <li>Sign in to the <a href="https://data.gov.in" target="_blank" rel="noreferrer">Open Government Data Platform</a> and generate an API key from your account.</li>
-              <li>Add <code>DATA_GOV_IN_API_KEY=your_key</code> to the root <code>.env.local</code> file on the server.</li>
-              <li>Restart Next.js. Keep the key server-side; never add a <code>NEXT_PUBLIC_</code> prefix.</li>
-            </ol>
-          </div>}
         </div>
       ) : <>
         <div className="external-mandi-meta">
           <span><MapPin size={13}/> {data.scopeLabel}</span>
           <span><Clock3 size={13}/> Report date: {data.latestReportDate ? new Date(`${data.latestReportDate}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Not reported"}</span>
           <span>{data.count} mandi market reports</span>
-          {data.latestAgeDays !== null && data.latestAgeDays !== undefined && <span>{data.latestAgeDays === 0 ? "Reported today" : `Reported ${data.latestAgeDays} days ago`}</span>}
+          {data.latestAgeDays !== null && data.latestAgeDays !== undefined && <span>{data.latestAgeDays === 0 ? "Reported today" : data.latestAgeDays === 1 ? "Reported yesterday" : `Reported ${data.latestAgeDays} days ago`}</span>}
         </div>
         {!data.fresh && <div className="external-mandi-note"><CircleAlert size={13}/>This dataset snapshot is older than seven days. It is displayed as historical context only; FarmLink will not use it to classify or recommend a current selling price.</div>}
         <div className="price-overview-grid external-mandi-stats">
