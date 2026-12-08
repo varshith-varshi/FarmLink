@@ -33,18 +33,104 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 export default function Home() {
   const [active, setActive] = useState("Overview"); const [query, setQuery] = useState(""); const [toast, setToast] = useState("");
   const [profile, setProfile] = useState<{ full_name?: string; business_name?: string; role?: string } | null>(null);
+  const [workspaceState, setWorkspaceState] = useState<"loading" | "ready" | "signed_out" | "missing_profile" | "error">("loading");
+  const [workspaceMessage, setWorkspaceMessage] = useState("");
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [dashboardError, setDashboardError] = useState("");
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  useEffect(() => { const supabase = createClient(); let mounted = true; supabase.auth.getUser().then(({ data }) => { if (!mounted || !data.user) return; supabase.from("profiles").select("full_name,business_name,role").eq("id", data.user.id).maybeSingle().then(({ data: nextProfile }) => { if (!mounted || !nextProfile) return; setProfile(nextProfile); const endpoint = nextProfile.role === "buyer" ? "/api/buyer/dashboard" : nextProfile.role === "farmer" ? "/api/farmer/dashboard" : null; if (!endpoint) return; setDashboardError(""); fetch(endpoint).then(async (response) => { const body = await response.json(); if (!mounted) return; if (response.ok) { setDashboard(body); if (body.profile) setProfile(body.profile); } else { setDashboardError(body.error ?? "Unable to load your dashboard."); } }).catch(() => { if (mounted) setDashboardError("Unable to reach the dashboard service. Please try again."); }); }); }); return () => { mounted = false; }; }, []);
+  useEffect(() => {
+    let mounted = true;
+    async function loadWorkspace() {
+      try {
+        const supabase = createClient();
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        if (!mounted) return;
+        if (!user) {
+          setWorkspaceState("signed_out");
+          return;
+        }
+
+        const { data: nextProfile, error: profileError } = await supabase
+          .from("profiles")
+          .select("full_name,business_name,role")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (profileError) throw profileError;
+        if (!mounted) return;
+        if (!nextProfile) {
+          setWorkspaceState("missing_profile");
+          return;
+        }
+
+        setProfile(nextProfile);
+        setWorkspaceState("ready");
+        const endpoint = nextProfile.role === "buyer"
+          ? "/api/buyer/dashboard"
+          : nextProfile.role === "farmer"
+            ? "/api/farmer/dashboard"
+            : null;
+        if (!endpoint) return;
+
+        setDashboardError("");
+        fetch(endpoint)
+          .then(async (response) => {
+            const body = await response.json();
+            if (!mounted) return;
+            if (response.ok) {
+              setDashboard(body);
+              if (body.profile) setProfile(body.profile);
+            } else {
+              setDashboardError(body.error ?? "Unable to load your dashboard.");
+            }
+          })
+          .catch(() => {
+            if (mounted) setDashboardError("Unable to reach the dashboard service. Please try again.");
+          });
+      } catch (caught) {
+        if (!mounted) return;
+        setWorkspaceMessage(caught instanceof Error ? caught.message : "FarmLink could not verify your sign-in. Please sign in again.");
+        setWorkspaceState("error");
+      }
+    }
+
+    void loadWorkspace();
+    return () => { mounted = false; };
+  }, []);
   const profileRole = profile?.role;
   useEffect(() => { if (!["buyer", "farmer"].includes(profileRole ?? "")) return; fetch("/api/notifications").then(async (response) => { if (!response.ok) return; const body = await response.json() as { notifications?: Notification[] }; setNotifications(body.notifications ?? []); }).catch(() => undefined); }, [profileRole]);
   const filtered = useMemo(() => (dashboard?.listings ?? []).filter((item) => `${item.crop} ${item.location}`.toLowerCase().includes(query.toLowerCase())), [dashboard, query]);
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2800); };
   const displayName = profile?.full_name?.split(" ")[0] ?? "there";
   const accountLabel = profile?.role === "buyer" ? "Bulk Buyer" : profile?.role === "logistics" ? "Logistics Provider" : "Farmer / FPO";
-  if (!profile) return <main className="management-page"><div className="empty-management">Loading your workspace…</div></main>;
+  if (workspaceState === "loading") {
+    return <main className="management-page"><div className="empty-management">Checking your FarmLink session…</div></main>;
+  }
+  if (workspaceState === "signed_out") {
+    return <main className="management-page"><section className="empty-management" style={{ maxWidth: 520, margin: "12vh auto", padding: 32, background: "#fff", border: "1px solid #e6ebe6", borderRadius: 12, textAlign: "center" }}>
+      <h1 style={{ fontSize: 24, marginBottom: 10 }}>You&apos;re not signed in</h1>
+      <p style={{ color: "#718077", marginBottom: 22 }}>Sign in to open your farmer or buyer workspace. If you just confirmed your email, use the same address in your browser that you used when registering.</p>
+      <a className="primary-button" href="/auth/login" style={{ justifyContent: "center" }}>Go to sign in</a>
+      <p style={{ marginTop: 16, fontSize: 12 }}><a href="/auth/register" style={{ color: "#337c4c" }}>Create an account</a></p>
+    </section></main>;
+  }
+  if (workspaceState === "missing_profile") {
+    return <main className="management-page"><section className="empty-management" style={{ maxWidth: 560, margin: "12vh auto", padding: 32, background: "#fff", border: "1px solid #e6ebe6", borderRadius: 12, textAlign: "center" }}>
+      <h1 style={{ fontSize: 24, marginBottom: 10 }}>Workspace setup is incomplete</h1>
+      <p style={{ color: "#718077", marginBottom: 22 }}>Your account is signed in, but its FarmLink profile has not been created. Sign out and contact the project administrator to complete account setup.</p>
+      <a className="primary-button" href="/auth/logout" style={{ justifyContent: "center" }}>Sign out</a>
+    </section></main>;
+  }
+  if (workspaceState === "error") {
+    return <main className="management-page"><section className="empty-management" style={{ maxWidth: 560, margin: "12vh auto", padding: 32, background: "#fff", border: "1px solid #e6ebe6", borderRadius: 12, textAlign: "center" }}>
+      <h1 style={{ fontSize: 24, marginBottom: 10 }}>We couldn&apos;t load your workspace</h1>
+      <p style={{ color: "#718077", marginBottom: 22 }}>{workspaceMessage}</p>
+      <button className="primary-button" onClick={() => window.location.reload()} style={{ justifyContent: "center", margin: "0 auto" }}>Try again</button>
+      <p style={{ marginTop: 16, fontSize: 12 }}><a href="/auth/login" style={{ color: "#337c4c" }}>Back to sign in</a></p>
+    </section></main>;
+  }
+  if (!profile) return <main className="management-page"><div className="empty-management">Your workspace profile could not be loaded.</div></main>;
   if (profile.role === "buyer") return <BuyerDashboard profile={profile} dashboard={dashboard} error={dashboardError}/>;
   const canAccessListings = profile.role === "farmer";
   const nav = [{ label: "Overview", icon: "grid" as IconName }, ...(canAccessListings ? [{ label: "My Listings", icon: "leaf" as IconName, count: String(dashboard?.metrics.activeListings ?? 0), href: "/listings" }, { label: "Quotations", icon: "file" as IconName, href: "/quotations" }, { label: "AI Insights", icon: "file" as IconName, href: "/insights" }] : []), { label: "Orders", icon: "box" as IconName, count: String(dashboard?.metrics.pendingOrders ?? 0) }, { label: "Connections", icon: "users" as IconName }, { label: "Logistics", icon: "truck" as IconName }];

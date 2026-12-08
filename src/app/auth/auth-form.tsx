@@ -6,7 +6,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 type Mode = "login" | "register" | "forgot" | "reset";
-const messages: Record<string, string> = { configuration: "Supabase is not configured. Add the required environment variables and restart the app.", not_authorized: "Your account does not have access to this area." };
+const messages: Record<string, string> = { configuration: "Supabase is not configured. Add the required environment variables and restart the app.", not_authorized: "Your account does not have access to this area.", verification_host_mismatch: "Your email address is confirmed, but the verification link could not finish creating your login session. Sign in below with the email and password you registered with. Keep using http://localhost:3000 and do not switch to 127.0.0.1." };
 
 export function AuthForm({ mode, error }: { mode: Mode; error?: string }) {
   const router = useRouter();

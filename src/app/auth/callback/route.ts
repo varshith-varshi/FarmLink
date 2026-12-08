@@ -8,7 +8,12 @@ export async function GET(request: Request) {
   if (!code) return NextResponse.redirect(new URL("/auth/login?error=verification", request.url));
   const supabase = await createClient();
   const { error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) return NextResponse.redirect(new URL(`/auth/login?error=${encodeURIComponent(error.message)}`, request.url));
+  if (error) {
+    const errorCode = /code challenge|code verifier/i.test(error.message)
+      ? "verification_host_mismatch"
+      : error.message;
+    return NextResponse.redirect(new URL(`/auth/login?error=${encodeURIComponent(errorCode)}`, request.url));
+  }
   const { data: { user } } = await supabase.auth.getUser();
   if (user) {
     const { data: existing } = await supabase.from("profiles").select("id").eq("id", user.id).maybeSingle();
