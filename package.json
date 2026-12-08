@@ -6,11 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:price-advisor": "node --experimental-strip-types --test tests/price-advisor.test.mjs tests/mandi-prices.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.7.0",
     "@supabase/supabase-js": "2.86.0",
+    "lucide-react": "^1.89.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"

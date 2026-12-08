@@ -13,6 +13,7 @@ FarmLink is an agricultural B2B marketplace connecting farmers and Farmer Produc
 - Local Llama-powered FarmLink AI chat assistant for farmer questions and reviewable produce-listing drafts.
 - Image-based crop suggestions using a CLIP zero-shot image classifier.
 - Crop-specific, quantity-unit-specific demand forecasting using a scikit-learn RandomForestRegressor when enough monthly quotation history is available.
+- Farmer AI Price Advisor using real active Supabase listings, median-led pricing statistics, configurable recommendations and historical listing trends.
 - Supabase PostgreSQL persistence and row-level security.
 
 ## AI service
@@ -26,8 +27,44 @@ FarmLink uses a private FastAPI service in ai-service/.
 | Crop recognition | CLIP zero-shot image classification (optional vision dependencies) |
 | Farmer AI assistant | Local Ollama model (Llama 3.2 3B) for farming Q&A and structured listing drafts |
 | Demand forecasting | Three-month forecast; transparent moving-average baseline when data is insufficient |
+| AI Price Advisor | Live active-listing comparisons, median-led price analysis, competitive/premium/quick-sale suggestions and 30-day listing history |
 
 The forecasting API uses a farmer's accepted and pending quotation quantities as a demand-intent proxy. It is not a forecast of completed sales. The crop model suggests crop identity only; it does not certify quality, grade or safety. AI outputs must be reviewed before use.
+
+## AI Price Advisor
+
+Farmers can open **AI Price Advisor** from their farmer dashboard or at `/price-advisor`. The authenticated `POST /api/price-advisor/analyze` route reads only the existing `public.produce_listings` table using the signed-in Supabase session and existing RLS policies. It compares active listings with positive available stock; no database table, migration or service-role key is required.
+
+The advisor prefers exact crop, variety and grade matches in the same district, then expands to the same state when the local sample is too small. If the requested variety or grade has no matches, the result discloses the broader comparison. It calculates the median, average, range, quartiles, price distribution and proposed-price difference. Market classification uses configurable percentage thresholds. It withholds suggested prices and classification until at least three comparable listings are available.
+
+Competitive, premium and quick-sale suggestions are indicative references derived from the observed listing median and configured adjustments. The explanation is deterministic and only uses calculated database statistics; it does not invent external mandi prices. Historical average and median trends use actual `created_at` values from the last 30 days and remain unavailable when there are too few records across multiple periods.
+
+Example optional configuration in the root `.env.local`:
+
+~~~env
+PRICE_ADVISOR_MIN_COMPARABLES=3
+PRICE_ADVISOR_COMPETITIVE_THRESHOLD_PCT=5
+PRICE_ADVISOR_PREMIUM_UPLIFT_PCT=10
+PRICE_ADVISOR_QUICK_SALE_DISCOUNT_PCT=5
+PRICE_ADVISOR_HIGH_SUPPLY_COUNT=10
+~~~
+
+To run the price-engine tests:
+
+~~~bash
+npm run test:price-advisor
+~~~
+
+Price Advisor results represent active marketplace asking prices, not completed sale prices or guaranteed rates.
+
+### External AGMARKNET reference
+
+The advisor also retrieves current wholesale mandi reports from the AGMARKNET feed mirrored by India API, whose response carries the source attribution and retrieval metadata for the Government of India Current Daily Price of Various Commodities from Various Markets (Mandi) dataset on data.gov.in (resource ID 9ef84268-d588-465a-a308-a864a43d0070). No data.gov.in API key is required for this mirror. The external feed is fetched server-side, never from browser code.
+
+The advisor queries the requested district first, then checks the state when the district has too few records or only broader crop-level matches. It uses at least three current mandi reports before classifying the proposed price or showing external suggestions. Variety and grade are matched where the source labels permit; when labels differ, the UI names the source-reported variety/grade and discloses that it relaxed those filters.
+
+AGMARKNET reports minimum, maximum and modal wholesale prices in ₹/quintal. FarmLink converts all three to ₹/kg by dividing by 100, and uses the median of market modal prices as the primary external benchmark. It samples actual dated reports over the last 30 days for a trend and leaves gaps/empty states when the source has not reported a date. The live feed is a third-party mirror of the government dataset, may be delayed or unavailable, and is not a farmgate quote or a completed transaction. The government dataset is published under the Government Open Data License - India; attribution is shown in the advisor.
+
 
 ### Start the AI service
 
@@ -94,6 +131,7 @@ The farmer chat assistant is provided separately by the local Ollama model throu
 npm run lint
 npx tsc --noEmit
 npm run build
+npm run test:price-advisor
 ~~~
 
 AI service tests (after starting its virtual environment):
@@ -104,3 +142,11 @@ cd ai-service
 ~~~
 
 Email verification and password-reset delivery must be enabled in the Supabase Auth provider settings. The web app does not require a Supabase service-role key.
+
+### External AGMARKNET dataset
+
+When a farmer analyses a price, FarmLink also queries daily AGMARKNET mandi reports for the selected commodity and district/state. The source dataset is published by the Ministry of Agriculture and Farmers Welfare on data.gov.in under the Government Open Data License - India. The source reports minimum, maximum and modal wholesale prices in rupees per quintal; FarmLink converts these values to ₹/kg by dividing by 100.
+
+The current integration retrieves records through a third-party daily cached mirror at `api.dharun.dev`, not directly from an official data.gov.in API endpoint. The official resource API-details page currently says its API does not exist, while the dataset page continues to publish daily updates. FarmLink labels the mirror separately in the UI and shows the dataset source, licence, retrieval time and market report date. If the mirror is unavailable or its latest report is more than seven days old, the external section shows an unavailable/historical state and withholds current recommendations.
+
+External mandi prices are shown separately from FarmLink marketplace asking prices. They are wholesale modal-price references, not completed transactions or guaranteed farmgate prices. Variety and grade are matched when the source contains compatible labels; otherwise the UI discloses when it has fallen back to crop-level reports.
