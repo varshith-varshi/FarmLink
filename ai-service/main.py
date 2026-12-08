@@ -5,7 +5,7 @@ import re
 import tempfile
 from typing import Any
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
@@ -14,6 +14,26 @@ load_dotenv()
 app = FastAPI(title="FarmLink AI Service", version="1.0.0")
 SERVICE_TOKEN = os.getenv("FARMLINK_AI_SERVICE_TOKEN", "")
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+LANGUAGES = {
+    "kn": "Kannada",
+    "hi": "Hindi",
+    "te": "Telugu",
+    "en": "English",
+}
+
+
+def resolve_transcription_language(value: str | None) -> str | None:
+    selected = (value or "auto").strip().lower()
+    if selected in ("", "auto"):
+        return None
+    if selected not in LANGUAGES:
+        raise HTTPException(
+            status_code=422,
+            detail="Choose Auto detect, Kannada, Hindi, Telugu or English.",
+        )
+    return selected
+
+
 CROPS = [
     "mango", "tomato", "potato", "onion", "rice", "wheat", "banana", "apple",
     "orange", "grapes", "chilli", "green chilli", "coconut", "coffee",
@@ -243,7 +263,11 @@ def forecast(payload: ForecastRequest):
 
 
 @app.post("/transcribe", dependencies=[Depends(verify_service_token)])
-async def transcribe(audio: UploadFile = File(...)):
+async def transcribe(
+    audio: UploadFile = File(...),
+    language: str = Form(default="auto"),
+):
+    selected_language = resolve_transcription_language(language)
     content = await audio.read()
     if not content or len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Audio must be non-empty and no larger than 25 MB.")
@@ -252,11 +276,23 @@ async def transcribe(audio: UploadFile = File(...)):
         with tempfile.NamedTemporaryFile(suffix=suffix) as temp:
             temp.write(content)
             temp.flush()
-            segments, info = get_whisper_model().transcribe(temp.name, beam_size=int(os.getenv("WHISPER_BEAM_SIZE", "1")), vad_filter=True)
+            segments, info = get_whisper_model().transcribe(
+                temp.name,
+                language=selected_language,
+                beam_size=int(os.getenv("WHISPER_BEAM_SIZE", "1")),
+                vad_filter=True,
+            )
             transcript = " ".join(segment.text.strip() for segment in segments).strip()
         if not transcript:
             raise HTTPException(status_code=422, detail="No speech could be detected.")
-        return {"text": transcript, "language": info.language, "listing": parse_listing_text(transcript)}
+        return {
+            "text": transcript,
+            "language": info.language,
+            "language_name": LANGUAGES.get(info.language, info.language),
+            "language_probability": None if selected_language is not None else round(float(info.language_probability), 3),
+            "language_forced": selected_language is not None,
+            "listing": parse_listing_text(transcript),
+        }
     finally:
         await audio.close()
 

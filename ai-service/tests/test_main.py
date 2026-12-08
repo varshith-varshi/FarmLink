@@ -8,10 +8,25 @@ from main import (
     forecast_demand,
     parse_listing_text,
     rank_listings,
+    resolve_transcription_language,
 )
 
 
 class FarmLinkAiTests(unittest.TestCase):
+    def test_auto_language_selection_leaves_detection_enabled(self):
+        self.assertIsNone(resolve_transcription_language("auto"))
+
+    def test_supported_language_can_be_forced(self):
+        self.assertEqual(resolve_transcription_language("kn"), "kn")
+        self.assertEqual(resolve_transcription_language("hi"), "hi")
+        self.assertEqual(resolve_transcription_language("te"), "te")
+        self.assertEqual(resolve_transcription_language("en"), "en")
+
+    def test_unsupported_language_is_rejected(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException):
+            resolve_transcription_language("xx")
+
     def test_voice_parser_extracts_listing_fields(self):
         parsed = parse_listing_text("I have 100 kilograms of mangoes in Mysore at ₹30 per kg")
         self.assertEqual(parsed["crop"], "mango")

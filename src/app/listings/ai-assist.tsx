@@ -22,6 +22,7 @@ export function AiAssist({ onCrop, onListing }: Props) {
   const chunksRef = useRef<BlobPart[]>([]);
   const [busy, setBusy] = useState<"voice" | "image" | null>(null);
   const [recording, setRecording] = useState(false);
+  const [language, setLanguage] = useState("auto");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -38,6 +39,7 @@ export function AiAssist({ onCrop, onListing }: Props) {
     try {
       const data = new FormData();
       data.set(kind === "voice" ? "audio" : "image", file);
+      if (kind === "voice") data.set("language", language);
       const response = await fetch(kind === "voice" ? "/api/ai/transcribe" : "/api/ai/recognize-crop", {
         method: "POST",
         body: data,
@@ -47,7 +49,14 @@ export function AiAssist({ onCrop, onListing }: Props) {
       if (kind === "voice") {
         const fields = result.listing as ListingFields | undefined;
         if (fields) onListing(fields);
-        setMessage(`Voice detected (${result.language ?? "language unknown"}): ${result.text ?? ""}. Review the fields before saving.`);
+        const languageName = result.language_name ?? result.language ?? "language unknown";
+        const confidence = typeof result.language_probability === "number" ? result.language_probability : null;
+        const confidenceLabel = confidence !== null ? ` · ${Math.round(confidence * 100)}% language confidence` : "";
+        const forcedLabel = result.language_forced ? " (selected by you)" : " (automatic detection)";
+        const lowConfidenceWarning = !result.language_forced && confidence !== null && confidence < 0.65
+          ? " Language confidence is low. Select the language manually and record again."
+          : "";
+        setMessage(`Voice detected: ${languageName}${forcedLabel}${confidenceLabel}.${lowConfidenceWarning} Transcript: ${result.text ?? ""}. Review the fields before saving.`);
       } else {
         const crop = result.top_prediction?.crop as string | undefined;
         const confidence = Number(result.top_prediction?.confidence ?? 0);
@@ -98,7 +107,8 @@ export function AiAssist({ onCrop, onListing }: Props) {
   }
 
   return <section className="ai-assist-card">
-    <div><p className="eyebrow">FARMLINK AI ASSIST</p><h3>Create a listing faster</h3><p className="ai-assist-copy">Speak in Kannada, Hindi, Telugu or English, or scan a produce photo. Always review AI suggestions before saving.</p></div>
+    <div><p className="eyebrow">FARMLINK AI ASSIST</p><h3>Create a listing faster</h3><p className="ai-assist-copy">Choose Kannada, Hindi, Telugu or English before speaking, or leave Auto detect selected. You can also scan a produce photo. Always review AI suggestions before saving.</p></div>
+    <label className="form-field"><span>Spoken language</span><select value={language} onChange={(event) => setLanguage(event.target.value)} disabled={busy !== null || recording}><option value="auto">Auto detect</option><option value="kn">Kannada</option><option value="hi">Hindi</option><option value="te">Telugu</option><option value="en">English</option></select><small className="muted">For better accuracy, choose the language you are speaking.</small></label>
     <div className="ai-assist-actions">
       <input ref={audioRef} type="file" accept="audio/*" capture="user" hidden onChange={(event) => void submitFile("voice", event.target.files?.[0])}/>
       <input ref={imageRef} type="file" accept="image/*" capture="environment" hidden onChange={(event) => void submitFile("image", event.target.files?.[0])}/>

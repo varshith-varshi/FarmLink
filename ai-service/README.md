@@ -43,7 +43,7 @@ The first crop-recognition request downloads CLIP model weights. The first voice
 - GET /health
 - POST /recommendations: explainable multi-factor ranking of current listings.
 - POST /forecast: crop-and-unit-specific RandomForestRegressor when monthly history is sufficient; moving-average baseline otherwise.
-- POST /transcribe: faster-whisper transcription plus extraction of listing fields.
+- POST /transcribe: faster-whisper transcription plus extraction of listing fields. Send `language=auto`, `kn`, `hi`, `te` or `en`; the response includes the detected language and detector confidence.
 - POST /recognize-crop: CLIP zero-shot crop suggestions.
 
 The forecast uses quotation quantities as a demand-intent proxy, not verified sales. Image results suggest crop identity only, not quality grading. Farmers must review all AI-generated values before publishing.
