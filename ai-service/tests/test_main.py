@@ -9,6 +9,7 @@ from main import (
     parse_listing_text,
     rank_listings,
     resolve_transcription_language,
+    transcript_script_matches_language,
 )
 
 
@@ -26,6 +27,12 @@ class FarmLinkAiTests(unittest.TestCase):
         from fastapi import HTTPException
         with self.assertRaises(HTTPException):
             resolve_transcription_language("xx")
+
+    def test_transcript_script_mismatch_is_detected(self):
+        self.assertFalse(transcript_script_matches_language("यह हिंदी है", "te"))
+        self.assertFalse(transcript_script_matches_language("ఇది తెలుగు", "hi"))
+        self.assertTrue(transcript_script_matches_language("ఇది తెలుగు", "te"))
+        self.assertTrue(transcript_script_matches_language("ಇದು ಕನ್ನಡ", "kn"))
 
     def test_voice_parser_extracts_listing_fields(self):
         parsed = parse_listing_text("I have 100 kilograms of mangoes in Mysore at ₹30 per kg")

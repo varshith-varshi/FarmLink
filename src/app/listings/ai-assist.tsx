@@ -56,7 +56,8 @@ export function AiAssist({ onCrop, onListing }: Props) {
         const lowConfidenceWarning = !result.language_forced && confidence !== null && confidence < 0.65
           ? " Language confidence is low. Select the language manually and record again."
           : "";
-        setMessage(`Voice detected: ${languageName}${forcedLabel}${confidenceLabel}.${lowConfidenceWarning} Transcript: ${result.text ?? ""}. Review the fields before saving.`);
+        const scriptWarning = typeof result.warning === "string" ? ` ${result.warning}` : "";
+        setMessage(`Voice detected: ${languageName}${forcedLabel}${confidenceLabel}.${lowConfidenceWarning}${scriptWarning} Transcript: ${result.text ?? ""}. Review the fields before saving.`);
       } else {
         const crop = result.top_prediction?.crop as string | undefined;
         const confidence = Number(result.top_prediction?.confidence ?? 0);

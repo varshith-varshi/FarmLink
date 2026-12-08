@@ -34,6 +34,22 @@ def resolve_transcription_language(value: str | None) -> str | None:
     return selected
 
 
+def transcript_script_matches_language(text: str, language: str) -> bool | None:
+    script_ranges = {
+        "kn": (0x0C80, 0x0CFF),
+        "hi": (0x0900, 0x097F),
+        "te": (0x0C00, 0x0C7F),
+    }
+    if language not in script_ranges:
+        return None
+    start, end = script_ranges[language]
+    letters = [char for char in text if char.isalpha()]
+    if not letters:
+        return False
+    matching = sum(start <= ord(char) <= end for char in letters)
+    return matching / len(letters) >= 0.5
+
+
 CROPS = [
     "mango", "tomato", "potato", "onion", "rice", "wheat", "banana", "apple",
     "orange", "grapes", "chilli", "green chilli", "coconut", "coffee",
@@ -285,13 +301,23 @@ async def transcribe(
             transcript = " ".join(segment.text.strip() for segment in segments).strip()
         if not transcript:
             raise HTTPException(status_code=422, detail="No speech could be detected.")
+        output_language = selected_language or info.language
+        script_matches = transcript_script_matches_language(transcript, output_language)
+        warning = None
+        if script_matches is False:
+            warning = (
+                f"The transcript does not look like {LANGUAGES.get(output_language, output_language)} script. "
+                "Check the spoken language or record again more clearly."
+            )
         return {
             "text": transcript,
             "language": info.language,
-            "language_name": LANGUAGES.get(info.language, info.language),
+            "language_name": LANGUAGES.get(output_language, output_language),
             "language_probability": None if selected_language is not None else round(float(info.language_probability), 3),
             "language_forced": selected_language is not None,
-            "listing": parse_listing_text(transcript),
+            "script_matches_language": script_matches,
+            "warning": warning,
+            "listing": parse_listing_text(transcript) if script_matches is not False else {},
         }
     finally:
         await audio.close()
