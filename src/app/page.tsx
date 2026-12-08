@@ -41,21 +41,31 @@ export default function Home() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   useEffect(() => {
     let mounted = true;
+    let authCheckPending = false;
+    let supabase: ReturnType<typeof createClient> | null = null;
     async function loadWorkspace() {
       try {
-        const supabase = createClient();
+        supabase = createClient();
+        authCheckPending = true;
         const { data: { user }, error: authError } = await supabase.auth.getUser();
+        authCheckPending = false;
         if (!mounted) return;
         // Supabase returns AuthSessionMissingError when this browser has no login session.
         // That is a normal signed-out state, not a workspace failure.
         if (authError) {
-          const message = authError.message.toLowerCase();
-          const missingSession =
+          const message = String(authError.message ?? authError).toLowerCase();
+          const staleSession =
             message.includes("auth session missing") ||
             message.includes("session missing") ||
-            message.includes("session not found");
-          if (missingSession) {
-            setWorkspaceState("signed_out");
+            message.includes("session not found") ||
+            message.includes("invalid refresh token") ||
+            message.includes("refresh token not found") ||
+            message.includes("jwt expired") ||
+            message.includes("invalid jwt") ||
+            message.includes("invalid token");
+          if (staleSession) {
+            try { await supabase.auth.signOut({ scope: "local" }); } catch { /* Clear any unusable local session best-effort. */ }
+            if (mounted) setWorkspaceState("signed_out");
             return;
           }
           throw authError;
@@ -103,7 +113,17 @@ export default function Home() {
           });
       } catch (caught) {
         if (!mounted) return;
-        setWorkspaceMessage(caught instanceof Error ? caught.message : "FarmLink could not verify your sign-in. Please sign in again.");
+        if (authCheckPending) {
+          // A rejected browser session must not trap the user on the workspace screen.
+          try { await supabase?.auth.signOut({ scope: "local" }); } catch { /* Ignore stale local-session cleanup failures. */ }
+          if (mounted) setWorkspaceState("signed_out");
+          return;
+        }
+        const details =
+          caught && typeof caught === "object" && "message" in caught
+            ? String((caught as { message?: unknown }).message)
+            : String(caught);
+        setWorkspaceMessage(details || "FarmLink could not load your workspace. Please try again.");
         setWorkspaceState("error");
       }
     }
@@ -111,6 +131,10 @@ export default function Home() {
     void loadWorkspace();
     return () => { mounted = false; };
   }, []);
+  useEffect(() => {
+    if (workspaceState !== "signed_out") return;
+    window.location.replace("/auth/login?next=/");
+  }, [workspaceState]);
   const profileRole = profile?.role;
   useEffect(() => { if (!["buyer", "farmer"].includes(profileRole ?? "")) return; fetch("/api/notifications").then(async (response) => { if (!response.ok) return; const body = await response.json() as { notifications?: Notification[] }; setNotifications(body.notifications ?? []); }).catch(() => undefined); }, [profileRole]);
   const filtered = useMemo(() => (dashboard?.listings ?? []).filter((item) => `${item.crop} ${item.location}`.toLowerCase().includes(query.toLowerCase())), [dashboard, query]);
