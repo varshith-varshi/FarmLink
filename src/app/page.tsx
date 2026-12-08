@@ -45,8 +45,21 @@ export default function Home() {
       try {
         const supabase = createClient();
         const { data: { user }, error: authError } = await supabase.auth.getUser();
-        if (authError) throw authError;
         if (!mounted) return;
+        // Supabase returns AuthSessionMissingError when this browser has no login session.
+        // That is a normal signed-out state, not a workspace failure.
+        if (authError) {
+          const message = authError.message.toLowerCase();
+          const missingSession =
+            message.includes("auth session missing") ||
+            message.includes("session missing") ||
+            message.includes("session not found");
+          if (missingSession) {
+            setWorkspaceState("signed_out");
+            return;
+          }
+          throw authError;
+        }
         if (!user) {
           setWorkspaceState("signed_out");
           return;
