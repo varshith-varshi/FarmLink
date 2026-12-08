@@ -252,7 +252,7 @@ async def transcribe(audio: UploadFile = File(...)):
         with tempfile.NamedTemporaryFile(suffix=suffix) as temp:
             temp.write(content)
             temp.flush()
-            segments, info = get_whisper_model().transcribe(temp.name, beam_size=5, vad_filter=True)
+            segments, info = get_whisper_model().transcribe(temp.name, beam_size=int(os.getenv("WHISPER_BEAM_SIZE", "1")), vad_filter=True)
             transcript = " ".join(segment.text.strip() for segment in segments).strip()
         if not transcript:
             raise HTTPException(status_code=422, detail="No speech could be detected.")

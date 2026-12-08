@@ -36,7 +36,7 @@ The Windows equivalent is:
 .\.venv\Scripts\python.exe -m pip install -r requirements-vision.txt
 ~~~
 
-The first crop-recognition request downloads CLIP model weights. The first voice request downloads the Whisper base model.
+The first crop-recognition request downloads CLIP model weights. The first voice request loads the Whisper base model (downloaded once and then cached). Voice inference defaults to CPU int8 with beam size 1 for lower latency; set WHISPER_DEVICE=cuda and WHISPER_COMPUTE_TYPE=float16 only when the CUDA 12 runtime and cuDNN 9 libraries are installed.
 
 ## Endpoints
 

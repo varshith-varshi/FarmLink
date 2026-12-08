@@ -4,6 +4,7 @@ python-multipart>=0.0.9
 pydantic>=2.8,<3
 python-dotenv>=1.0,<2
 faster-whisper>=1.1,<2
+av>=12,<19
 scikit-learn>=1.5,<2
 numpy>=1.26,<3
 Pillow>=10,<12
