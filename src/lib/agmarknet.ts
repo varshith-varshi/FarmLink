@@ -105,6 +105,31 @@ export function selectComparableReports(reports: AgmarknetReport[], input: Agmar
     ?? [...candidates].sort((a, b) => b.rows.length - a.rows.length)[0];
 }
 
+type ComparableSelection = ReturnType<typeof selectComparableReports>;
+
+export function shouldPreferStateReports(
+  districtSelection: ComparableSelection | undefined,
+  stateSelection: ComparableSelection | undefined,
+  requestedSpecificity: "both" | "variety" | "grade" | "crop",
+) {
+  const districtCount = districtSelection?.rows.length ?? 0;
+  const stateCount = stateSelection?.rows.length ?? 0;
+  const districtIsReliable = districtCount >= MIN_REPORTS;
+  const stateIsReliable = stateCount >= MIN_REPORTS;
+
+  // Keep any state-level records visible when the requested district has no
+  // matching reports. A small sample is still useful context, but not enough
+  // to issue an external price recommendation.
+  if (stateCount > 0 && districtCount === 0) return true;
+  if (stateCount > districtCount && !districtIsReliable) return true;
+  return Boolean(
+    stateIsReliable &&
+    !districtIsReliable &&
+    districtSelection?.tier !== requestedSpecificity &&
+    stateSelection?.tier === requestedSpecificity,
+  );
+}
+
 export function summarizeAgmarknetReports(reports: AgmarknetReport[]) {
   const modal = reports.map((report) => report.modalPricePerQuintal / 100);
   if (!modal.length) return null;
@@ -256,16 +281,7 @@ export async function getAgmarknetReference(input: AgmarknetInput) {
     ) {
       const stateResult = await fetchReports(input);
       const stateSelected = selectComparableReports(stateResult.reports, input);
-      const localHasReliableSample = Boolean(selected && selected.rows.length >= MIN_REPORTS);
-      const stateHasReliableSample = Boolean(stateSelected && stateSelected.rows.length >= MIN_REPORTS);
-      const stateIsBetter = Boolean(
-        stateSelected &&
-        stateHasReliableSample &&
-        (
-          !localHasReliableSample ||
-          (selected?.tier !== requestedSpecificity && stateSelected.tier === requestedSpecificity)
-        )
-      );
+      const stateIsBetter = shouldPreferStateReports(selected, stateSelected, requestedSpecificity);
       if (stateIsBetter) {
         current = stateResult;
         selected = stateSelected;

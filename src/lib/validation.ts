@@ -19,7 +19,40 @@ export function parseListingPayload(input: unknown) {
   const availableFrom = value.available_from ? String(value.available_from) : null;
   const availableUntil = value.available_until ? String(value.available_until) : null;
   if (availableFrom && availableUntil && availableFrom > availableUntil) throw new Error("Available until must be after available from.");
-  return { crop, variety: String(value.variety ?? "").trim() || null, quality_grade: String(value.quality_grade ?? "").trim() || null, quantity, unit, price_per_unit: price, location, available_from: availableFrom, available_until: availableUntil, status };
+
+  const description = String(value.description ?? "").trim();
+  const packaging = String(value.packaging ?? "").trim();
+  const cultivationMethod = String(value.cultivation_method ?? "").trim();
+  const harvestDate = value.harvest_date ? String(value.harvest_date) : null;
+  const shelfLifeDays = value.shelf_life_days == null || value.shelf_life_days === "" ? null : Number(value.shelf_life_days);
+  const cultivationMethods = ["conventional", "natural", "organic", "integrated", "other"];
+  if (description.length > 1000) throw new Error("Crop description must be 1,000 characters or fewer.");
+  if (packaging.length > 120) throw new Error("Packaging details must be 120 characters or fewer.");
+  if (cultivationMethod && !cultivationMethods.includes(cultivationMethod)) throw new Error("Choose a valid cultivation method.");
+  const parsedHarvestDate = harvestDate ? new Date(harvestDate + "T00:00:00.000Z") : null;
+  if (harvestDate && (!/^\d{4}-\d{2}-\d{2}$/.test(harvestDate) || Number.isNaN(parsedHarvestDate?.getTime()) || parsedHarvestDate?.toISOString().slice(0, 10) !== harvestDate)) {
+    throw new Error("Enter a valid harvest date.");
+  }
+  if (shelfLifeDays !== null && (!Number.isInteger(shelfLifeDays) || shelfLifeDays < 1 || shelfLifeDays > 365)) {
+    throw new Error("Expected shelf life must be between 1 and 365 days.");
+  }
+  return {
+    crop,
+    variety: String(value.variety ?? "").trim() || null,
+    quality_grade: String(value.quality_grade ?? "").trim() || null,
+    description,
+    cultivation_method: cultivationMethod || null,
+    harvest_date: harvestDate,
+    packaging: packaging || null,
+    shelf_life_days: shelfLifeDays,
+    quantity,
+    unit,
+    price_per_unit: price,
+    location,
+    available_from: availableFrom,
+    available_until: availableUntil,
+    status,
+  };
 }
 
 export function jsonError(message: string, status = 400) { return Response.json({ error: message }, { status }); }

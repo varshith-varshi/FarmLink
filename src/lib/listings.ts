@@ -1,29 +1,21 @@
-import { parseListingPayload } from "@/lib/validation";
-
-const UNIT_TO_KG: Record<string, number> = {
-  kg: 1,
-  kilogram: 1,
-  kilograms: 1,
-  quintal: 100,
-  quintals: 100,
-  qtl: 100,
-  mt: 1000,
-  tonne: 1000,
-  tonnes: 1000,
-  ton: 1000,
-  tons: 1000,
-};
+import { parseListingPayload } from "./validation.ts";
 
 export function listingFromDatabase(row: Record<string, unknown>) {
   return {
     id: String(row.id),
-    crop: String(row.crop_name ?? ""),
+    crop: String(row.crop ?? ""),
     variety: row.variety == null ? null : String(row.variety),
-    quality_grade: row.grade == null ? null : String(row.grade),
-    quantity: Number(row.quantity_kg ?? row.available_quantity_kg ?? 0),
-    unit: "kg",
-    price_per_unit: Number(row.price_per_kg ?? 0),
-    location: [row.district, row.state].filter(Boolean).map(String).join(", "),
+    quality_grade: row.quality_grade == null ? null : String(row.quality_grade),
+    description: String(row.description ?? ""),
+    cultivation_method: row.cultivation_method == null ? null : String(row.cultivation_method),
+    harvest_date: row.harvest_date == null ? null : String(row.harvest_date),
+    packaging: row.packaging == null ? null : String(row.packaging),
+    shelf_life_days: row.shelf_life_days == null ? null : Number(row.shelf_life_days),
+    quantity: Number(row.quantity ?? 0),
+    unit: String(row.unit ?? "kg"),
+    price_per_unit: Number(row.price_per_unit ?? 0),
+    location: String(row.location ?? ""),
+    image_url: row.image_url == null ? null : String(row.image_url),
     available_from: row.available_from == null ? null : String(row.available_from),
     available_until: row.available_until == null ? null : String(row.available_until),
     status: String(row.status),
@@ -32,37 +24,23 @@ export function listingFromDatabase(row: Record<string, unknown>) {
   };
 }
 
-export function listingToDatabase(input: unknown, profile?: Record<string, unknown> | null) {
+export function listingToDatabase(input: unknown, _profile?: Record<string, unknown> | null) {
+  void _profile;
   const parsed = parseListingPayload(input);
-  const factor = UNIT_TO_KG[parsed.unit.toLowerCase()];
-  if (!factor) {
-    throw new Error("Use kg, quintal or MT as the listing quantity unit.");
-  }
-
-  const locationParts = parsed.location.split(",").map((part) => part.trim()).filter(Boolean);
-  const district = locationParts[0] ?? String(profile?.district ?? profile?.city ?? "").trim();
-  const state = locationParts.slice(1).join(", ") || String(profile?.state ?? "Karnataka").trim();
-  if (!district) {
-    throw new Error("Enter the listing district in the location field.");
-  }
-  if (!state) {
-    throw new Error("Enter the listing state in the location field.");
-  }
-
-  const quantityKg = Math.round(parsed.quantity * factor * 100) / 100;
-  const pricePerKg = Math.round((parsed.price_per_unit / factor) * 10000) / 10000;
-  const today = new Date().toISOString().slice(0, 10);
-
   return {
-    crop_name: parsed.crop,
+    crop: parsed.crop,
     variety: parsed.variety,
-    grade: parsed.quality_grade,
-    quantity_kg: quantityKg,
-    available_quantity_kg: quantityKg,
-    price_per_kg: pricePerKg,
-    district,
-    state,
-    available_from: parsed.available_from || today,
+    quality_grade: parsed.quality_grade,
+    description: parsed.description,
+    cultivation_method: parsed.cultivation_method,
+    harvest_date: parsed.harvest_date,
+    packaging: parsed.packaging,
+    shelf_life_days: parsed.shelf_life_days,
+    quantity: parsed.quantity,
+    unit: parsed.unit,
+    price_per_unit: parsed.price_per_unit,
+    location: parsed.location,
+    available_from: parsed.available_from,
     available_until: parsed.available_until,
     status: parsed.status,
   };

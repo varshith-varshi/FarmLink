@@ -1,13 +1,20 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
+from starlette.concurrency import run_in_threadpool
+
+from speech import MAX_AUDIO_BYTES, SpeechPipelineError, speech_health, transcribe_and_translate
+from whisper_cpp import WhisperTranscriptionError, transcribe_with_whisper_cpp, whisper_health
+from shruti_kannada import ShrutiTranscriptionError, shruti_health, transcribe_kannada
 
 load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[1] / ".env.local")
 
 app = FastAPI(title="FarmLink AI Service", version="1.0.0")
 SERVICE_TOKEN = os.getenv("FARMLINK_AI_SERVICE_TOKEN", "")
@@ -192,6 +199,99 @@ def recommendations(payload: RecommendationRequest):
 @app.post("/forecast", dependencies=[Depends(verify_service_token)])
 def forecast(payload: ForecastRequest):
     return forecast_demand(payload)
+
+
+@app.get("/speech-health", dependencies=[Depends(verify_service_token)])
+def speech_status():
+    indic = speech_health()
+    whisper = whisper_health()
+    indic_ready = bool(indic.get("ready"))
+    whisper_ready = bool(whisper.get("ready"))
+    shruti = shruti_health()
+    shruti_ready = bool(shruti.get("ready"))
+    providers = []
+    if shruti_ready:
+        providers.append("shruti-kannada")
+    if whisper_ready:
+        providers.append("whisper.cpp")
+    if indic_ready:
+        providers.append("indicconformer")
+    return {
+        **indic,
+        "service": "farmlink-speech",
+        "ready": bool(providers),
+        "provider": providers[0] if providers else None,
+        "providers": providers,
+        "languages": (
+            (["kn"] if shruti_ready else [])
+            + (["en", "hi"] if whisper_ready else [])
+            + (sorted(LANGUAGES.keys()) if indic_ready else [])
+        ),
+        "note": (
+            "Kannada uses the local Shruti Kannada model; English and Hindi use local Whisper.cpp."
+            if shruti_ready and whisper_ready
+            else "Kannada speech recognition is not ready. Run ai-service/setup-kannada-asr.sh."
+            if not shruti_ready
+            else indic.get("note")
+        ),
+        "indicconformer_ready": indic_ready,
+        "whisper_cpp": whisper,
+        "shruti_kannada": shruti,
+    }
+
+
+@app.post("/transcribe", dependencies=[Depends(verify_service_token)])
+async def transcribe_audio(
+    audio: UploadFile = File(...),
+    language: str = Form(...),
+):
+    content = await audio.read(MAX_AUDIO_BYTES + 1)
+    if not content:
+        raise HTTPException(status_code=422, detail="Upload a non-empty audio recording.")
+    if len(content) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Audio must be 20 MB or smaller.")
+    content_type = (audio.content_type or "").lower()
+    if content_type and not (content_type.startswith("audio/") or content_type in {"application/octet-stream", "video/webm"}):
+        raise HTTPException(status_code=415, detail="Upload an audio file such as WAV, MP3, M4A, OGG, FLAC or WebM.")
+    try:
+        selected_language = language.strip().lower()
+        whisper = whisper_health()
+        shruti = shruti_health()
+        if selected_language == "kn":
+            if not shruti.get("ready"):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Kannada speech recognition is not ready. Run ai-service/setup-kannada-asr.sh and restart the AI service.",
+                )
+            return await run_in_threadpool(
+                transcribe_kannada,
+                content,
+                audio.filename or "recording.webm",
+            )
+        if whisper.get("ready") and selected_language in {"en", "hi"}:
+            return await run_in_threadpool(
+                transcribe_with_whisper_cpp,
+                content,
+                audio.filename or "recording.webm",
+                selected_language,
+            )
+        if selected_language == "en":
+            raise HTTPException(
+                status_code=503,
+                detail="English transcription needs the local Whisper provider. Complete the lightweight Whisper setup and restart ai-service.",
+            )
+        return await run_in_threadpool(
+            transcribe_and_translate,
+            content,
+            audio.filename or "recording.webm",
+            selected_language,
+        )
+    except ShrutiTranscriptionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except WhisperTranscriptionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except SpeechPipelineError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
 @app.post("/recognize-crop", dependencies=[Depends(verify_service_token)])

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { createDemoOrder, readDemoStore, subscribeDemoStore } from "@/lib/demo-store";
 
 type Quotation = { id: string; quantity: number; unit_price: number; status: string; notes: string | null; farmer: { full_name?: string; business_name?: string | null; location?: string | null } | null; listing: { crop?: string; variety?: string | null; unit?: string; location?: string } | null };
 type Order = { id: string; quotation_id: string; status: string; total_amount: number; pickup_location: string; delivery_location: string; created_at: string; farmer: { full_name?: string; business_name?: string | null } | null; quotation: { quantity: number; unit_price: number; listing: { crop?: string; variety?: string | null; unit?: string } | null } | null };
@@ -18,6 +19,31 @@ export function BuyerOrders() {
 
   async function load() {
     setLoading(true); setError("");
+    if (process.env.NEXT_PUBLIC_FARMLINK_DEMO_MODE === "true") {
+      const store = readDemoStore();
+      setQuotations(store.quotes.filter((item) => item.status === "accepted").map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
+        unit_price: item.proposedPrice,
+        status: "accepted",
+        notes: item.message || null,
+        farmer: { full_name: item.farmerName, business_name: item.farmerName },
+        listing: { crop: item.crop, variety: null, unit: item.unit, location: "Local demo" },
+      })));
+      setOrders(store.orders.map((item) => ({
+        id: item.id,
+        quotation_id: item.quotationId,
+        status: item.status,
+        total_amount: item.totalAmount,
+        pickup_location: item.pickupLocation,
+        delivery_location: item.deliveryLocation,
+        created_at: item.createdAt,
+        farmer: { full_name: item.farmerName, business_name: item.farmerName },
+        quotation: { quantity: item.quantity, unit_price: item.unitPrice, listing: { crop: item.crop, variety: null, unit: item.unit } },
+      })));
+      setLoading(false);
+      return;
+    }
     try {
       const [quotationResponse, orderResponse] = await Promise.all([fetch("/api/buyer/quotations", { cache: "no-store" }), fetch("/api/buyer/orders", { cache: "no-store" })]);
       const quotationBody = await quotationResponse.json() as { quotations?: Quotation[]; error?: string };
@@ -27,12 +53,27 @@ export function BuyerOrders() {
       setQuotations(quotationBody.quotations ?? []); setOrders(orderBody.orders ?? []);
     } catch (loadError) { setError(loadError instanceof Error ? loadError.message : "Unable to load orders."); } finally { setLoading(false); }
   }
-  useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    const unsubscribe = process.env.NEXT_PUBLIC_FARMLINK_DEMO_MODE === "true"
+      ? subscribeDemoStore(() => void load())
+      : () => undefined;
+    return () => { window.clearTimeout(timer); unsubscribe(); };
+  }, []);
 
   async function confirmOrder() {
     if (!selected || !delivery.trim()) return;
     setSubmitting(true); setError(""); setMessage("");
     try {
+      if (process.env.NEXT_PUBLIC_FARMLINK_DEMO_MODE === "true") {
+        const order = createDemoOrder(selected.id, delivery);
+        setMessage(`Order confirmed. Order ID: ${order.id}.`);
+        setSelected(null);
+        setDelivery("");
+        await load();
+        setSubmitting(false);
+        return;
+      }
       const response = await fetch("/api/buyer/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quotation_id: selected.id, delivery_location: delivery }) });
       const body = await response.json() as { order?: Order; error?: string };
       if (!response.ok) throw new Error(body.error ?? "Unable to confirm order.");

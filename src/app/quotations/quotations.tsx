@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { readDemoStore, subscribeDemoStore, setDemoQuoteStatus } from "@/lib/demo-store";
 
 type Quotation = {
   id: string;
@@ -25,6 +26,22 @@ export function FarmerQuotations() {
   async function load() {
     setLoading(true);
     setError("");
+    if (process.env.NEXT_PUBLIC_FARMLINK_DEMO_MODE === "true") {
+      const store = readDemoStore();
+      setQuotations(store.quotes.map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
+        unit_price: item.proposedPrice,
+        status: item.status === "declined" ? "rejected" : item.status,
+        notes: item.message || null,
+        created_at: item.createdAt,
+        buyer: { full_name: item.buyerName },
+        listing: { crop: item.crop, variety: null, unit: item.unit },
+        order_exists: false,
+      })));
+      setLoading(false);
+      return;
+    }
     try {
       const response = await fetch("/api/farmer/quotations", { cache: "no-store" });
       const body = await response.json() as { quotations?: Quotation[]; error?: string };
@@ -39,7 +56,10 @@ export function FarmerQuotations() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, 0);
-    return () => window.clearTimeout(timer);
+    const unsubscribe = process.env.NEXT_PUBLIC_FARMLINK_DEMO_MODE === "true"
+      ? subscribeDemoStore(() => void load())
+      : () => undefined;
+    return () => { window.clearTimeout(timer); unsubscribe(); };
   }, []);
 
   async function updateStatus(id: string, status: "accepted" | "rejected") {
@@ -47,6 +67,13 @@ export function FarmerQuotations() {
     setError("");
     setMessage("");
     try {
+      if (process.env.NEXT_PUBLIC_FARMLINK_DEMO_MODE === "true") {
+        setDemoQuoteStatus(id, status === "accepted" ? "accepted" : "declined");
+        setMessage(`Quotation ${status}.`);
+        setUpdating(null);
+        await load();
+        return;
+      }
       const response = await fetch(`/api/farmer/quotations/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

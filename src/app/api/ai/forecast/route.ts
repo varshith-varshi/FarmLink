@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getApiUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { callAiService } from "@/lib/ai-service";
+import { isDemoMode } from "@/lib/demo-mode";
 
 const unitToKg: Record<string, number> = { kg: 1, quintal: 100, mt: 1000 };
 
@@ -53,5 +54,37 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to forecast demand." }, { status: 500 });
+  }
+}
+
+
+export async function POST(request: Request) {
+  try {
+    if (!isDemoMode()) {
+      const current = await getApiUser(["farmer"]);
+      if (!current) return NextResponse.json({ error: "Farmer authentication required." }, { status: 401 });
+    }
+    const body = await request.json() as { crop?: unknown; unit?: unknown; observations?: unknown };
+    const crop = typeof body.crop === "string" ? body.crop.trim().slice(0, 80) : "";
+    const unit = typeof body.unit === "string" ? body.unit.toLowerCase() : "kg";
+    if (!crop) return NextResponse.json({ error: "Enter a crop name to generate a demand forecast." }, { status: 400 });
+    if (!["kg", "quintal", "mt"].includes(unit)) return NextResponse.json({ error: "Choose kg, quintal or MT for the forecast unit." }, { status: 400 });
+    if (!Array.isArray(body.observations) || body.observations.length > 24) return NextResponse.json({ error: "Forecast history is invalid." }, { status: 400 });
+    const observations = body.observations.map((item) => {
+      const row = item as { period?: unknown; demand?: unknown };
+      const period = typeof row.period === "string" ? row.period : "";
+      const demand = Number(row.demand);
+      if (!/^\d{4}-\d{2}$/.test(period) || !Number.isFinite(demand) || demand < 0 || demand > 1_000_000_000) {
+        throw new Error("Forecast observations contain an invalid month or quantity.");
+      }
+      return { period, demand };
+    });
+    return callAiService("/forecast", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ crop, unit: unit.toUpperCase() === "MT" ? "MT" : unit, observations, horizon: 3 }),
+    });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to forecast demand." }, { status: 400 });
   }
 }

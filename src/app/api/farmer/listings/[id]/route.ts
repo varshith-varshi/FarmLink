@@ -15,25 +15,28 @@ export async function PATCH(request: Request, context: Context) {
 
     const { data: existing, error: existingError } = await supabase
       .from("produce_listings")
-      .select("quantity_kg,available_quantity_kg")
+      .select("quantity")
       .eq("id", id)
       .eq("farmer_id", current.user.id)
       .maybeSingle();
     if (existingError) return jsonError(existingError.message, 400);
     if (!existing) return jsonError("Listing not found.", 404);
 
+    const { data: acceptedQuotes, error: allocationError } = await supabase
+      .from("quotations")
+      .select("quantity")
+      .eq("listing_id", id)
+      .eq("status", "accepted");
+    if (allocationError) return jsonError(allocationError.message, 400);
+    const alreadyAllocated = (acceptedQuotes ?? []).reduce((sum, quote) => sum + Number(quote.quantity), 0);
     const payload = listingToDatabase(await request.json(), current.profile as unknown as Record<string, unknown>);
-    const alreadyAllocated = Number(existing.quantity_kg) - Number(existing.available_quantity_kg);
-    if (payload.quantity_kg < alreadyAllocated) {
+    if (payload.quantity < alreadyAllocated) {
       return jsonError("The new total quantity cannot be lower than the quantity already allocated to buyers.", 409);
     }
 
     const { data, error } = await supabase
       .from("produce_listings")
-      .update({
-        ...payload,
-        available_quantity_kg: Math.max(0, payload.quantity_kg - alreadyAllocated),
-      })
+      .update(payload)
       .eq("id", id)
       .eq("farmer_id", current.user.id)
       .select("*")
@@ -53,14 +56,20 @@ export async function DELETE(_request: Request, context: Context) {
     const supabase = await createClient();
     const { data: listing, error: listingError } = await supabase
       .from("produce_listings")
-      .select("id,quantity_kg,available_quantity_kg")
+      .select("id,quantity")
       .eq("id", id)
       .eq("farmer_id", current.user.id)
       .maybeSingle();
     if (listingError) return jsonError(listingError.message, 400);
     if (!listing) return jsonError("Listing not found.", 404);
-    if (Number(listing.quantity_kg) !== Number(listing.available_quantity_kg)) {
-      return jsonError("This listing has buyer allocations and cannot be deleted. Mark it paused or sold instead.", 409);
+    const { data: acceptedQuotes, error: allocationError } = await supabase
+      .from("quotations")
+      .select("id")
+      .eq("listing_id", id)
+      .eq("status", "accepted");
+    if (allocationError) return jsonError(allocationError.message, 400);
+    if ((acceptedQuotes ?? []).length > 0) {
+      return jsonError("This listing has accepted buyer quotations and cannot be deleted. Mark it paused or sold instead.", 409);
     }
     const { error } = await supabase
       .from("produce_listings")

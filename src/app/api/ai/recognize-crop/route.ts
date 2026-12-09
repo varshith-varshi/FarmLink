@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { getApiUser } from "@/lib/auth";
+import { isDemoMode } from "@/lib/demo-mode";
 import { callAiService } from "@/lib/ai-service";
 
 export const maxDuration = 120;
 
 export async function POST(request: Request) {
   try {
-    const current = await getApiUser(["farmer"]);
-    if (!current) return NextResponse.json({ error: "Farmer authentication required." }, { status: 401 });
+    if (!isDemoMode()) {
+      const current = await getApiUser(["farmer"]);
+      if (!current) return NextResponse.json({ error: "Farmer authentication required." }, { status: 401 });
+    }
     const form = await request.formData();
     const image = form.get("image");
     if (!(image instanceof File)) return NextResponse.json({ error: "Choose a produce image first." }, { status: 400 });

@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import Link from "next/link";
+import { readDemoStore } from "@/lib/demo-store";
 import { ArrowLeft, ChartNoAxesCombined, CircleAlert, Clock3, MapPin, RefreshCw, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 
 type PriceStatistics = {
@@ -24,6 +25,7 @@ type ExternalMandiAnalysis = {
   scopeLabel: string | null;
   latestReportDate: string | null;
   retrievedAt: string | null;
+  sourceUpdatedAt?: string | null;
   latestAgeDays?: number | null;
   fresh?: boolean;
   sourceName: string;
@@ -182,6 +184,20 @@ export function PriceAdvisor({ initialDistrict, initialState }: { initialDistric
           state,
           quantityKg: Number(quantityKg),
           proposedPricePerKg: Number(proposedPrice),
+          demoListings: readDemoStore().listings
+            .filter((item) => item.status === "active")
+            .map((item) => ({
+              id: item.id,
+              crop: item.crop,
+              variety: item.variety,
+              grade: item.grade,
+              location: item.location,
+              quantity: item.quantity,
+              unit: item.unit,
+              pricePerUnit: item.pricePerUnit,
+              status: item.status,
+              createdAt: item.createdAt,
+            })),
         }),
       });
       const body = await response.json();
@@ -308,7 +324,8 @@ function ExternalMandiPanel({ data }: { data: ExternalMandiAnalysis }) {
         <div className="external-mandi-explanation"><Sparkles size={16}/><p>{data.explanation}</p></div>
 
         <div className="external-mandi-footer">
-          <span>Feed retrieved: {data.retrievedAt ? new Date(data.retrievedAt).toLocaleString("en-IN") : "time not supplied"}</span>
+          <span>Checked: {data.retrievedAt ? new Date(data.retrievedAt).toLocaleString("en-IN") : "time not supplied"}</span>
+          {data.sourceUpdatedAt && <span>Dataset updated: {new Date(data.sourceUpdatedAt).toLocaleString("en-IN")}</span>}
           <a href={data.sourceUrl} target="_blank" rel="noreferrer">Dataset: AGMARKNET / data.gov.in ↗</a>
           <a href={data.mirrorUrl ?? "https://api.dharun.dev/v1/mandi"} target="_blank" rel="noreferrer">Feed access: {data.mirrorName ?? "daily cached mirror"} ↗</a>
           <span>{data.licence}</span>

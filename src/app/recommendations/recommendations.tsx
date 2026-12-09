@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import Link from "next/link";
+import { readDemoStore } from "@/lib/demo-store";
 
 type Recommendation = {
   id: string;
@@ -38,6 +39,50 @@ export function BuyerRecommendations() {
     params.set("unit", unit);
     if (maxPrice) params.set("maxPrice", maxPrice);
     try {
+      if (process.env.NEXT_PUBLIC_FARMLINK_DEMO_MODE === "true") {
+        const requestedQuantity = quantity ? Number(quantity) : null;
+        const scored = readDemoStore().listings.filter((item) => item.status === "active").map((item) => {
+          let score = 50;
+          const reasons: string[] = [];
+          if (crop.trim()) {
+            if (item.crop.toLowerCase() === crop.trim().toLowerCase()) { score += 35; reasons.push("Exact crop match"); }
+            else if (item.crop.toLowerCase().includes(crop.trim().toLowerCase())) { score += 20; reasons.push("Crop name match"); }
+            else score -= 20;
+          }
+          if (location.trim()) {
+            if (item.location.toLowerCase().includes(location.trim().toLowerCase())) { score += 15; reasons.push("Location match"); }
+            else score -= 5;
+          }
+          if (requestedQuantity !== null) {
+            const factor = unit === "quintal" ? 100 : unit === "MT" ? 1000 : 1;
+            const available = item.quantity * (item.unit.toLowerCase() === "quintal" ? 100 : ["mt", "tonne", "tonnes"].includes(item.unit.toLowerCase()) ? 1000 : 1) / factor;
+            if (available >= requestedQuantity) { score += 10; reasons.push("Quantity requirement met"); }
+            else { score -= 10; reasons.push("Available quantity is below your requirement"); }
+          }
+          if (maxPrice) {
+            const cap = Number(maxPrice);
+            if (item.pricePerUnit <= cap) { score += 10; reasons.push("Within your price limit"); }
+            else score -= 10;
+          }
+          if (reasons.length === 0) reasons.push("Active marketplace listing");
+          return {
+            id: item.id,
+            crop: item.crop,
+            variety: item.variety || null,
+            quality_grade: item.grade || null,
+            quantity: item.quantity,
+            unit: item.unit,
+            price_per_unit: item.pricePerUnit,
+            location: item.location,
+            match_score: Math.max(0, Math.min(100, score)),
+            reasons,
+            farmer: { full_name: "Demo Farmer", business_name: "FarmLink Demo Farm" },
+          } satisfies Recommendation;
+        }).filter((item) => item.match_score >= 40).sort((a, b) => b.match_score - a.match_score);
+        setItems(scored);
+        setLoading(false);
+        return;
+      }
       const response = await fetch(`/api/ai/recommendations?${params.toString()}`, { cache: "no-store" });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Unable to generate recommendations.");

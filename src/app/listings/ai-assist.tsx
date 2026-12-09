@@ -13,8 +13,8 @@ type ListingFields = {
 };
 
 type Props = {
-  onCrop: (crop: string) => void;
-  onListing: (fields: ListingFields) => void;
+  onCrop?: (crop: string) => void;
+  onListing?: (fields: ListingFields) => void;
 };
 
 const PROMPTS = [
@@ -79,7 +79,7 @@ export function AiAssist({ onCrop, onListing }: Props) {
       const crop = body.top_prediction?.crop as string | undefined;
       const confidence = Number(body.top_prediction?.confidence ?? 0);
       if (crop) {
-        onCrop(crop);
+        onCrop?.(crop);
         setImageMessage(`Photo suggestion: ${crop} (${Math.round(confidence * 100)}% model score). Check it before saving.`);
       } else {
         setImageMessage("No crop suggestion was found. Enter the crop name manually.");
@@ -137,17 +137,17 @@ export function AiAssist({ onCrop, onListing }: Props) {
               draft.price_per_unit != null ? `₹${draft.price_per_unit}/${draft.unit ?? ""}` : null,
               draft.location].filter(Boolean).join(" · ") || "Some listing details still need to be added."}
           </p>
-          <button type="button" className="secondary-button" onClick={() => onListing(draft)}>Use this draft in the form</button>
+          {onListing && <button type="button" className="secondary-button" onClick={() => onListing(draft)}>Use this draft in the form</button>}
         </div>
       )}
 
-      <div className="farm-ai-photo">
+      {onCrop && <div className="farm-ai-photo">
         <input ref={imageRef} type="file" accept="image/*" capture="environment" hidden onChange={(event) => void recognizePhoto(event.target.files?.[0])} />
         <button type="button" className="secondary-button" disabled={busy !== null} onClick={() => imageRef.current?.click()}>
           {busy === "image" ? "Recognizing photo…" : "Identify crop from a photo"}
         </button>
         {imageMessage && <p className="ai-assist-message">{imageMessage}</p>}
-      </div>
+      </div>}
 
       {error && <p className="ai-assist-error">{error}</p>}
       <small className="ai-data-note">Runs using the local Llama model on this computer. AI answers are guidance, not live mandi prices, weather reports or certified agronomy advice. Review every suggested listing before saving.</small>

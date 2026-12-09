@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   normalizeAgmarknetRows,
   selectComparableReports,
+  shouldPreferStateReports,
   summarizeAgmarknetReports,
   buildAgmarknetHistory,
 } from "../src/lib/agmarknet.ts";
@@ -62,4 +63,15 @@ test("shows a 30-day trend only when real reports span multiple dates", () => {
   assert.equal(history.recordCount, 9);
   assert.equal(history.points.length, 3);
   assert.ok(history.movementPct !== null);
+});
+
+test("falls back to available state reports when the requested district has none", () => {
+  const districtSelection = selectComparableReports([], input);
+  const stateRows = normalizeAgmarknetRows([
+    { date: "2026-12-09", state: "Karnataka", district: "Bengaluru Rural", market: "Doddaballapur APMC", commodity: "Tomato", variety: "Tomato", grade: "Medium", min_price: 1400, max_price: 1800, modal_price: 1600 },
+  ], "Tomato", "Karnataka");
+  const stateSelection = selectComparableReports(stateRows, input);
+  assert.equal(stateSelection.rows.length, 1);
+  assert.equal(shouldPreferStateReports(districtSelection, stateSelection, "grade"), true);
+  assert.equal(shouldPreferStateReports(stateSelection, districtSelection, "grade"), false);
 });

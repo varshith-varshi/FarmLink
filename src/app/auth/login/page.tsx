@@ -1,3 +1,9 @@
-import "../auth.css";
+import { redirect } from "next/navigation";
+import { isDemoMode } from "@/lib/demo-mode";
 import { AuthForm } from "../auth-form";
-export default function Login() { return <AuthForm mode="login" />; }
+import "../auth.css";
+
+export default function Login() {
+  if (isDemoMode()) redirect("/");
+  return <AuthForm mode="login" />;
+}
